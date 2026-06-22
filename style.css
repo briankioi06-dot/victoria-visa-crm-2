@@ -1,0 +1,70 @@
+<?php
+// ============================================================
+// Pipeline / Kanban — Victoria Visa Consultants CRM
+// ============================================================
+require_once 'includes/db.php';
+require_once 'includes/header.php';
+
+if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['pipeline'])) {
+    $pdo->prepare("UPDATE clients SET pipeline=? WHERE id=?")->execute([$_POST['pipeline'],intval($_POST['client_id'])]);
+}
+
+$stages = ['New Lead','Contacted','Consultation Booked','Documents Submitted','Application Submitted','Approved','Rejected'];
+$allClients = $pdo->query(
+    "SELECT c.*,e.full_name as agent_name FROM clients c LEFT JOIN employees e ON c.assigned_to=e.id ORDER BY c.created_at DESC"
+)->fetchAll();
+
+$byStage = [];
+foreach ($stages as $s) $byStage[$s] = [];
+foreach ($allClients as $c) $byStage[$c['pipeline']][] = $c;
+?>
+
+<div class="page-header">
+    <h2>Lead Pipeline</h2>
+    <p class="text-muted"><?= count($allClients) ?> total leads</p>
+</div>
+
+<div class="kanban-board">
+<?php foreach ($stages as $stage):
+    $leads = $byStage[$stage];
+    $color = getPipelineColor($stage);
+?>
+<div class="kanban-col">
+    <div class="kanban-header" style="background:<?= $color ?>">
+        <span><?= $stage ?></span>
+        <span class="kanban-count"><?= count($leads) ?></span>
+    </div>
+    <div class="kanban-body">
+        <?php if (empty($leads)): ?>
+        <div class="kanban-empty">No leads</div>
+        <?php else: foreach ($leads as $lead): ?>
+        <div class="kanban-card" style="border-left:3px solid <?= $color ?>">
+            <div class="kanban-name">
+                <a href="clients.php?view=<?= $lead['id'] ?>"><?= htmlspecialchars($lead['full_name']) ?></a>
+            </div>
+            <div class="kanban-meta"><?= formatVisaType($lead['visa_type']) ?> → <?= htmlspecialchars($lead['destination']) ?></div>
+            <?php if ($lead['lead_quality']): ?>
+            <span class="badge sm" style="background:<?= getQualityColor($lead['lead_quality']) ?>20;color:<?= getQualityColor($lead['lead_quality']) ?>"><?= $lead['lead_quality'] ?></span>
+            <?php endif; ?>
+            <?php if ($lead['agent_name']): ?>
+            <div class="kanban-agent">👤 <?= htmlspecialchars($lead['agent_name']) ?></div>
+            <?php endif; ?>
+            <!-- Move buttons -->
+            <div class="kanban-actions">
+                <?php foreach ($stages as $s): if ($s === $stage) continue; ?>
+                <form method="POST" style="display:inline">
+                    <input type="hidden" name="client_id" value="<?= $lead['id'] ?>">
+                    <button type="submit" name="pipeline" value="<?= $s ?>" class="btn btn-xs btn-outline" title="Move to <?= $s ?>">
+                        → <?= explode(' ',$s)[0] ?>
+                    </button>
+                </form>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endforeach; endif; ?>
+    </div>
+</div>
+<?php endforeach; ?>
+</div>
+
+<?php require_once 'includes/footer.php'; ?>
